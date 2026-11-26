@@ -62,11 +62,11 @@ async function startRound(phones, first) {
   for (const p of phones) await p.waitFor(s => s.phase === 'link' && s.me, 'link phase');
 }
 
-// Default chain for a player: their own word first, then the next two words on the list.
+// Default chain for a player: their own word in the middle, the next two words on the list at the ends.
 const defaultChain = p => {
   const n = p.S.words.length;
   const a = p.S.me.assigned;
-  return [a, (a + 1) % n, (a + 2) % n];
+  return [(a + 1) % n, a, (a + 2) % n];
 };
 const link = (p, chain, clues) => p.send({ t: 'link', chain, clues });
 const guess = (p, target, slots, star = false) => p.send({ t: 'guess', target, slots, star });
@@ -95,13 +95,15 @@ async function main() {
     ph[0].errors = [];
     link(ph[0], [other(1), other(2), other(3)], ['a', 'b']); // missing own word
     await sleep(60);
-    link(ph[0], [a0, a0, other(1)], ['a', 'b']); // repeated word
+    link(ph[0], [other(1), a0, other(1)], ['a', 'b']); // repeated word
     await sleep(60);
-    link(ph[0], [a0, other(1), other(2)], ['two words', 'b']); // multi-word link
+    link(ph[0], [other(1), a0, other(2)], ['two words', 'b']); // multi-word link
     await sleep(60);
-    link(ph[0], [a0, other(1), other(2)], ['a', '']); // missing second link
+    link(ph[0], [other(1), a0, other(2)], ['a', '']); // missing second link
     await sleep(60);
-    assert.strictEqual(ph[0].errors.length, 4, 'four bad chains rejected: ' + ph[0].errors.join(' | '));
+    link(ph[0], [a0, other(1), other(2)], ['a', 'b']); // own word not in the middle
+    await sleep(60);
+    assert.strictEqual(ph[0].errors.length, 5, 'five bad chains rejected: ' + ph[0].errors.join(' | '));
 
     // Round 1
     const chains = ph.map(defaultChain);
@@ -133,33 +135,19 @@ async function main() {
     assert.strictEqual(R.teamPoints, 42);
     assert.strictEqual(R.cells[id[1]][id[2]].k, 1, 'reversed chain gets only the middle slot');
 
-    // Round 2: P1 and P2 build the identical chain; P3 and P4 vote "same" so nobody scores it.
+    // Round 2: everyone guesses everyone correctly. Own word is always the middle, so no two chains can match.
     await startRound(ph, false);
-    const as = ph.map(p => p.S.me.assigned);
-    const shared = [as[0], as[1], as[2]];
-    link(ph[0], shared, ['car', 'drive']);
-    link(ph[1], shared, ['cars', 'drive']);
-    link(ph[2], defaultChain(ph[2]), ['m', 'n']);
-    link(ph[3], defaultChain(ph[3]), ['o', 'p']);
+    ph.forEach((p, i) => link(p, defaultChain(p), ['m' + i, 'n' + i]));
     await allThink(ph, 'think 2');
-    const chains2 = [shared, shared, defaultChain(ph[2]), defaultChain(ph[3])];
-    ph.forEach((p, i) => p.S.targets.forEach(t => guess(p, t.id, chains2[id.indexOf(t.id)])));
+    const chains2 = ph.map(defaultChain);
+    ph.forEach(p => p.S.targets.forEach(t => guess(p, t.id, chains2[id.indexOf(t.id)])));
     await sleep(100);
     ph.forEach(p => p.send({ t: 'lock' }));
-    for (const p of ph) await p.waitFor(s => s.phase === 'vote', 'vote');
-    ph[0].send({ t: 'vote', group: 0, same: true }); // a member cannot vote
-    await sleep(60);
-    assert.strictEqual(ph[2].S.vote.groups[0].voted.length, 0, 'member vote ignored');
-    ph[2].send({ t: 'vote', group: 0, same: true });
-    ph[3].send({ t: 'vote', group: 0, same: true });
     for (const p of ph) await p.waitFor(s => s.phase === 'results', 'results 2');
     R = ph[0].S.results;
-    assert.strictEqual(R.groups[0].same, true);
-    assert.strictEqual(R.points[id[0]], 10, 'P1: void + 5 + 5');
-    assert.strictEqual(R.points[id[1]], 10);
-    assert.strictEqual(R.points[id[2]], 5, 'P3: void pair, then P4 only');
-    assert.strictEqual(R.points[id[3]], 5);
-    assert.strictEqual(R.teamPoints, 30);
+    assert.ok(!R.groups || R.groups.length === 0, 'no duplicate groups are possible');
+    ph.forEach((p, i) => assert.strictEqual(R.points[id[i]], 15, 'each player gets 5 from each of 3 others'));
+    assert.strictEqual(R.teamPoints, 60);
 
     // Round 3: P4 never links, so time runs out during Link: no Think phase, zero points.
     await startRound(ph, false);
@@ -174,72 +162,33 @@ async function main() {
     ph[0].send({ t: 'next' });
     for (const p of ph) await p.waitFor(s => s.phase === 'over', 'over');
     const sc = ph[0].S.score;
-    assert.strictEqual(sc.team, 72);
+    assert.strictEqual(sc.team, 102);
     assert.strictEqual(sc.perfect, 225); // 4 players x 3 others x 3 rounds x 5 points x 1.25
-    assert.strictEqual(sc.pct, 32);
+    assert.strictEqual(sc.pct, 45);
     assert.strictEqual(sc.rating, 'Not good! Better luck next time.');
     ph[0].send({ t: 'again' });
     for (const p of ph) await p.waitFor(s => s.phase === 'lobby', 'back to lobby');
     ph.forEach(p => p.ws.close());
 
-    /* ---- Game 2: three players, identical chain but different link words ---- */
+    /* ---- Game 2: three players, word-list rotation and rejoin ---- */
     ph = await lobby(3);
     await startRound(ph, true);
     assert.strictEqual(ph[0].S.timer.total, 18000, 'clock for 3 players is 3:00 scaled');
     const seen = new Set(ph[0].S.words);
-    const b = ph.map(p => p.S.me.assigned);
-    const sh = [b[0], b[1], b[2]];
-    link(ph[0], sh, ['dog', 'leash']);
-    link(ph[1], sh, ['cat', 'toy']);
-    link(ph[2], defaultChain(ph[2]), ['golf', 'club']);
+    ph.forEach((p, i) => link(p, defaultChain(p), ['dog' + i, 'leash' + i]));
     await allThink(ph, 'think g2');
     const idb = ph.map(p => p.S.you);
-    // P3 guesses both identical-chain players correctly; the starred one is worth 10 and counts once.
-    guess(ph[2], idb[0], sh, true);
-    guess(ph[2], idb[1], sh);
-    guess(ph[0], idb[1], sh);
-    guess(ph[0], idb[2], defaultChain(ph[2]));
-    guess(ph[1], idb[0], sh);
-    guess(ph[1], idb[2], defaultChain(ph[2]));
+    ph.forEach(p => p.S.targets.forEach(t => guess(p, t.id, defaultChain(ph[idb.indexOf(t.id)]))));
     await sleep(100);
     ph.forEach(p => p.send({ t: 'lock' }));
-    for (const p of ph) await p.waitFor(s => s.phase === 'vote', 'vote g2');
-    ph[2].send({ t: 'vote', group: 0, same: false });
     for (const p of ph) await p.waitFor(s => s.phase === 'results', 'results g2');
     R = ph[0].S.results;
-    assert.strictEqual(R.groups[0].same, false);
-    assert.strictEqual(R.points[idb[2]], 10, 'P3: best of 10 and 5, counted once');
-    assert.strictEqual(R.points[idb[0]], 10, 'P1: 5 for P2, 5 for P3');
-    assert.strictEqual(R.points[idb[1]], 10);
-    assert.ok(R.cells[idb[1]][idb[2]].note === 'once' && R.cells[idb[1]][idb[2]].pts === 0, 'non-carrier cell marked once');
+    ph.forEach((p, i) => assert.strictEqual(R.points[idb[i]], 10));
 
     // Next round's words differ from this round's.
     await startRound(ph, false);
     assert.strictEqual(ph[0].S.words.length, 14, '3 players also see 14 words');
     ph[0].S.words.forEach(w => assert.ok(!seen.has(w), 'word repeated across rounds: ' + w));
-
-    // Reversed chain counts as a duplicate: P1 = A-B-C, P2 = C-B-A.
-    {
-      const as = ph.map(p => p.S.me.assigned);
-      const fwd = [as[0], as[1], as[2]];
-      const rev = fwd.slice().reverse();
-      link(ph[0], fwd, ['x', 'y']);
-      link(ph[1], rev, ['y', 'x']);
-      link(ph[2], defaultChain(ph[2]), ['golf', 'club']);
-      await allThink(ph, 'think rev');
-      const ids = ph.map(p => p.S.you);
-      guess(ph[2], ids[0], fwd);
-      guess(ph[2], ids[1], rev);
-      await sleep(100);
-      ph.forEach(p => p.send({ t: 'lock' }));
-      for (const p of ph) await p.waitFor(s => s.phase === 'vote', 'vote rev');
-      assert.strictEqual(ph[2].S.vote.groups.length, 1, 'reversed chains form one duplicate group');
-      assert.strictEqual(ph[2].S.vote.groups[0].members.length, 2);
-      ph[2].send({ t: 'vote', group: 0, same: true });
-      for (const p of ph) await p.waitFor(s => s.phase === 'results', 'results rev');
-      assert.strictEqual(ph[0].S.results.points[ids[2]], 0, 'void reversed pair scores nothing');
-      await startRound(ph, false);
-    }
 
     // Reconnect: a phone drops, rejoins with its token and gets its secret word back.
     const old = ph[1];

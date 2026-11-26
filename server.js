@@ -539,7 +539,7 @@ function handle(ws, msg) {
       const ok = Array.isArray(chain) && chain.length === 3 && chain.every(i => Number.isInteger(i) && i >= 0 && i < words.length);
       if (!ok) return fail(ws, 'Fill all three word slots.');
       if (new Set(chain).size !== 3) return fail(ws, 'Use three different words.');
-      if (!chain.includes(me.assigned)) return fail(ws, 'Your own word must be one of the three.');
+      if (chain[1] !== me.assigned) return fail(ws, 'Your own word must be the middle word of the chain.');
       if (!Array.isArray(msg.clues) || msg.clues.length !== 2) return fail(ws, 'Type both link words.');
       const clues = msg.clues.map(c => String(c || '').trim());
       if (clues.some(c => !c)) return fail(ws, 'Type both link words.');

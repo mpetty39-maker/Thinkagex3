@@ -94,7 +94,7 @@
       if (S.timer) localEnd = Date.now() + S.timer.remainingMs;
       if (S.round !== ui.round) {
         ui.round = S.round;
-        ui.chain = [null, null, null];
+        ui.chain = [null, S.me ? S.me.assigned : null, null];
         ui.clues = ['', ''];
         ui.active = 0;
         ui.gs = {};
@@ -244,7 +244,7 @@
             : '<p class="muted">Word list: <b>' + esc(current ? current.name : '') + '</b></p>') +
       '<p class="muted small">' + (secs ? 'The clock for ' + n + ' players is ' + fmt(secs * 1000) + ' per round. It covers linking and thinking together.' : 'Thinkage Triplified needs 3 to 6 players.') + '</p>' +
       '<details class="card"><summary>How a round works</summary><div class="small muted" style="display:grid;gap:6px;margin-top:8px">' +
-      '<p><b>Link.</b> You get a secret word. Build a chain of three words with your word in it, in any position, and type a link word between each neighbouring pair. Example: Bread \u2192 <i>toast</i> \u2192 Sun \u2192 <i>shine</i> \u2192 Moon.</p>' +
+      '<p><b>Link.</b> You get a secret word. Build a chain of three words with your word in the middle: pick a word for each end, then type a link word between each neighbouring pair. Example: Bread \u2192 <i>toast</i> \u2192 Sun (yours) \u2192 <i>shine</i> \u2192 Moon.</p>' +
       '<p><b>Think.</b> You see each other player\u2019s two link words, in order, with three blanks. Fill in the blanks. Partial guesses are fine.</p>' +
       '<p><b>Scoring.</b> Words must be in the right place. Two blanks right +' + S.scoring.two + ', all three +' + S.scoring.full + '. A star multiplies a scoring guess by ' + S.scoring.starMultiplier + ' and costs ' + S.scoring.starPenalty + ' if it scores nothing. Your team score is rated at the end of round 3.</p></div></details>' +
       (host ? '<button class="btn primary big" data-act="start"' + (n < S.minPlayers ? ' disabled' : '') + '>' + (n < S.minPlayers ? 'Need at least 3 players' : 'Start game') + '</button>'
@@ -286,8 +286,8 @@
   /* ---------- link screen ---------- */
   function linkProblem() {
     var words = S.words;
-    if (ui.chain.indexOf(null) >= 0) return 'Tap words to fill all three slots.';
-    if (ui.chain.indexOf(S.me.assigned) < 0) return 'Your word, ' + words[S.me.assigned] + ', must be one of the three.';
+    if (ui.chain[0] === null || ui.chain[2] === null) return 'Tap words to fill the first and third slots.';
+    if (ui.chain[1] !== S.me.assigned) return 'Your word, ' + words[S.me.assigned] + ', must be in the middle.';
     if (!validClue(ui.clues[0]) || !validClue(ui.clues[1])) return 'Type both link words, one word each.';
     return '';
   }
@@ -296,7 +296,7 @@
     var h = '<div class="chainrow">';
     for (var s = 0; s < 3; s++) {
       var w = ui.chain[s];
-      h += slotBtn('slot', s, w, ui.active === s, w !== null && w === S.me.assigned, false);
+      h += slotBtn('slot', s, w, ui.active === s, w !== null && w === S.me.assigned, s === 1);
       if (s < 2) {
         h += '<input id="clue' + s + '" class="input clueinput" maxlength="30" placeholder="link word" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="' + (s === 0 ? 'next' : 'done') + '" value="' + esc(ui.clues[s]) + '">';
       }
@@ -307,7 +307,7 @@
   function screenLink() {
     var me = S.me;
     var words = S.words;
-    var yours = '<section class="card yours compact"><div class="lab">Your word, which must be in your chain</div><div class="big"><span class="ltr">' + L(me.assigned) + '</span><span>' + esc(words[me.assigned]) + '</span></div></section>';
+    var yours = '<section class="card yours compact"><div class="lab">Your word (the middle)</div><div class="big"><span class="ltr">' + L(me.assigned) + '</span><span>' + esc(words[me.assigned]) + '</span></div></section>';
     var body;
     var dock;
     if (me.chain === null) {
@@ -585,8 +585,9 @@
       case 'start': return send({ t: 'start' });
       case 'pause': return send({ t: 'pause' });
       case 'resume': return send({ t: 'resume' });
-      case 'slot': ui.active = Number(d.s); return render();
+      case 'slot': if (Number(d.s) !== 1) ui.active = Number(d.s); return render();
       case 'wordpick': {
+        if (Number(d.i) === S.me.assigned) return toast('Your word is already the middle of your chain.');
         var r = placeWord(ui.chain, ui.active, Number(d.i));
         ui.chain = r.slots;
         ui.active = r.active;
