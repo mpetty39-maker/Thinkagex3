@@ -246,7 +246,7 @@
       '<details class="card"><summary>How a round works</summary><div class="small muted" style="display:grid;gap:6px;margin-top:8px">' +
       '<p><b>Link.</b> You get a secret word. Build a chain of three words with your word in the middle: pick a word for each end, then type a link word between each neighbouring pair. Example: Bread \u2192 <i>toast</i> \u2192 Sun (yours) \u2192 <i>shine</i> \u2192 Moon.</p>' +
       '<p><b>Think.</b> You see each other player\u2019s two link words, in order, with three blanks. Fill in the blanks. Partial guesses are fine.</p>' +
-      '<p><b>Scoring.</b> Words must be in the right place. Two blanks right +' + S.scoring.two + ', all three +' + S.scoring.full + '. A star multiplies a scoring guess by ' + S.scoring.starMultiplier + ' and costs ' + S.scoring.starPenalty + ' if it scores nothing. Your team score is rated at the end of round 3.</p></div></details>' +
+      '<p><b>Scoring.</b> Put two words side by side that are linked in the chain (either order) +' + S.scoring.two + '. The whole chain, forwards or backwards, +' + S.scoring.full + '. A star multiplies a scoring guess by ' + S.scoring.starMultiplier + ' and costs ' + S.scoring.starPenalty + ' if it scores nothing. Your team score is rated at the end of round 3.</p></div></details>' +
       (host ? '<button class="btn primary big" data-act="start"' + (n < S.minPlayers ? ' disabled' : '') + '>' + (n < S.minPlayers ? 'Need at least 3 players' : 'Start game') + '</button>'
             : '<p class="muted center">Waiting for the host to start…</p>') +
       '<button class="link" data-act="leave">Leave game</button>' +
@@ -439,7 +439,13 @@
         chainFull(words, t.chain, t.clues) + note + '<div class="chips">' + chips + '</div></section>';
     }).join('');
     return '<main class="screen"><div><div class="lab">Round ' + S.round + ' of ' + S.rounds + (R.reason === 'time' ? ' · time ran out' : '') + '</div><h2>Round results</h2></div>' +
-      scoreCard() + cards + btn + '</main>';
+      scoreCard() + cards + wordKey(words) + btn + '</main>';
+  }
+
+  // The round's word list at the bottom of the results, so the letters in the guesses can be read as words.
+  function wordKey(words) {
+    var items = words.map(function (w, i) { return '<li><span class="ltr">' + L(i) + '</span> ' + esc(w) + '</li>'; }).join('');
+    return '<section class="card"><div class="lab">Word list</div><ul class="wordkey">' + items + '</ul></section>';
   }
 
   function scoreCard() {
@@ -467,7 +473,7 @@
     return '<main class="screen"><div><div class="lab">Game over</div><h2>Team result</h2></div>' +
       '<section class="card" style="display:grid;gap:8px"><div class="rating">' + esc(sc.rating) + '</div>' +
       '<div class="big-score">' + sc.pct + '%</div>' +
-      '<p class="muted">Your team scored <b>' + sc.team + '</b> of a possible <b>' + num(sc.perfect) + '</b>.</p></section>' +
+      '<p class="muted">Your team scored <b>' + sc.team + '</b>' + (sc.team > sc.perfect ? ', beating the top target of <b>' : ' of a top target of <b>') + num(sc.perfect) + '</b>.</p></section>' +
       '<section class="card"><div class="lab">By round</div>' + rounds.join('') + '</section>' +
       '<section class="card"><div class="lab">By player</div>' + players + '</section>' +
       (isHost() ? '<button class="btn primary big" data-act="again">Play again</button>' : '<p class="muted center">Waiting for the host…</p>') +

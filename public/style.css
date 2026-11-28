@@ -243,3 +243,6 @@ body.fit { overflow: hidden; }
 .fitgrid .row:disabled, .tab:disabled { opacity: 0.4; }
 button, .row, .tab, .slot { touch-action: manipulation; }
 html { touch-action: manipulation; }
+
+.wordkey { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 12px; font-size: 1.05rem; }
+.wordkey li { display: flex; gap: 8px; align-items: baseline; }

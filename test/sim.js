@@ -105,6 +105,9 @@ async function main() {
     await sleep(60);
     assert.strictEqual(ph[0].errors.length, 5, 'five bad chains rejected: ' + ph[0].errors.join(' | '));
 
+    const gameWords = [];
+    const noRepeats = r => r.S.words.forEach(w => { assert.ok(!gameWords.includes(w), 'word repeated within a game: ' + w); gameWords.push(w); });
+    noRepeats(ph[0]);
     // Round 1
     const chains = ph.map(defaultChain);
     ph.forEach((p, i) => link(p, chains[i], ['x' + i + 'a', 'x' + i + 'b']));
@@ -117,26 +120,31 @@ async function main() {
     guess(ph[0], id[1], chainOf[id[1]], true);
     guess(ph[0], id[2], [chainOf[id[2]][0], chainOf[id[2]][1], (chainOf[id[2]][2] + 5) % n]);
     guess(ph[0], id[3], [chainOf[id[3]][0], (chainOf[id[3]][1] + 5) % n, (chainOf[id[3]][2] + 6) % n], true);
-    // P2: all three full
-    [0, 2, 3].forEach(t => guess(ph[1], id[t], chainOf[id[t]]));
+    // P2: full on P1 and P4; on P3 a link guessed in reverse order (B A D) = 2 points
+    guess(ph[1], id[0], chainOf[id[0]]);
+    guess(ph[1], id[2], [chainOf[id[2]][1], chainOf[id[2]][0], (chainOf[id[2]][2] + 3) % n]);
+    guess(ph[1], id[3], chainOf[id[3]]);
     // P3: 2 right on P1, reversed (1 right) on P2, nothing on P4
     guess(ph[2], id[0], [chainOf[id[0]][0], chainOf[id[0]][1], (chainOf[id[0]][2] + 4) % n]);
     guess(ph[2], id[1], chainOf[id[1]].slice().reverse());
-    // P4: all three full
-    [0, 1, 2].forEach(t => guess(ph[3], id[t], chainOf[id[t]]));
+    // P4: full on P2 and P3; on P1 a link in the last two slots (D A B) = 2 points
+    guess(ph[3], id[0], [(chainOf[id[0]][2] + 3) % n, chainOf[id[0]][0], chainOf[id[0]][1]]);
+    guess(ph[3], id[1], chainOf[id[1]]);
+    guess(ph[3], id[2], chainOf[id[2]]);
     await sleep(100);
     ph.forEach(p => p.send({ t: 'lock' })); // partial guesses (P3 left P4 blank) lock fine
     for (const p of ph) await p.waitFor(s => s.phase === 'results', 'results 1');
     let R = ph[0].S.results;
     assert.strictEqual(R.points[id[0]], 10, 'P1: 10 + 2 - 2');
-    assert.strictEqual(R.points[id[1]], 15, 'P2: 5+5+5');
-    assert.strictEqual(R.points[id[2]], 2, 'P3: 2 + 0 + none');
-    assert.strictEqual(R.points[id[3]], 15, 'P4: 5+5+5');
-    assert.strictEqual(R.teamPoints, 42);
-    assert.strictEqual(R.cells[id[1]][id[2]].k, 1, 'reversed chain gets only the middle slot');
+    assert.strictEqual(R.points[id[1]], 12, 'P2: 5+2+5');
+    assert.strictEqual(R.points[id[2]], 7, 'P3: 2 + 5 (exact reverse) + none');
+    assert.strictEqual(R.points[id[3]], 12, 'P4: 2+5+5');
+    assert.strictEqual(R.teamPoints, 41);
+    assert.strictEqual(R.cells[id[1]][id[2]].k, 3, 'exact reverse counts as the whole chain');
 
     // Round 2: everyone guesses everyone correctly. Own word is always the middle, so no two chains can match.
     await startRound(ph, false);
+    noRepeats(ph[0]);
     ph.forEach((p, i) => link(p, defaultChain(p), ['m' + i, 'n' + i]));
     await allThink(ph, 'think 2');
     const chains2 = ph.map(defaultChain);
@@ -151,6 +159,8 @@ async function main() {
 
     // Round 3: P4 never links, so time runs out during Link: no Think phase, zero points.
     await startRound(ph, false);
+    noRepeats(ph[0]);
+    assert.strictEqual(gameWords.length, 4 * 0 + 14 * 3, 'three rounds of 14 words, all different');
     link(ph[0], defaultChain(ph[0]), ['a', 'b']);
     link(ph[1], defaultChain(ph[1]), ['a', 'b']);
     link(ph[2], defaultChain(ph[2]), ['a', 'b']);
@@ -162,10 +172,10 @@ async function main() {
     ph[0].send({ t: 'next' });
     for (const p of ph) await p.waitFor(s => s.phase === 'over', 'over');
     const sc = ph[0].S.score;
-    assert.strictEqual(sc.team, 102);
-    assert.strictEqual(sc.perfect, 225); // 4 players x 3 others x 3 rounds x 5 points x 1.25
-    assert.strictEqual(sc.pct, 45);
-    assert.strictEqual(sc.rating, 'Not good! Better luck next time.');
+    assert.strictEqual(sc.team, 101);
+    assert.strictEqual(sc.perfect, 169); // 4 players x 3 others x 3 rounds x 5 points x 1.25 x 0.75, rounded
+    assert.strictEqual(sc.pct, 59);
+    assert.strictEqual(sc.rating, 'Were you really trying?');
     ph[0].send({ t: 'again' });
     for (const p of ph) await p.waitFor(s => s.phase === 'lobby', 'back to lobby');
     ph.forEach(p => p.ws.close());

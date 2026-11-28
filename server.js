@@ -17,6 +17,7 @@ const WORD_COUNT = n => (n <= 4 ? 14 : 16); // words on the list each round
 const SCORE_BY_SLOTS = { 0: 0, 1: 0, 2: 2, 3: 5 }; // points for how many of the 3 blanks are right
 const STAR_MULTIPLIER = 2; // a starred guess that scores gets its points times this
 const STAR_MISS_PENALTY = 2; // a starred guess that scores nothing loses this many points
+const PERFECT_FACTOR = 0.75; // the team's target is this share of a truly perfect game (every guess whole-chain right, every star)
 const MIN_WORDS = 48; // a list must cover 3 rounds of up to 16 words
 const ROUNDS = 3;
 const MIN_PLAYERS = 3;
@@ -213,11 +214,21 @@ function votesComplete(room) {
   );
 }
 
+// How right is a guess? Returns 3 for the whole chain (in order or exactly reversed), 2 if the guess contains
+// either of the two links (two neighbouring words that are neighbours in the chain, in either order), else 0.
 function slotsRight(guess, chain) {
   if (!guess) return 0;
-  let k = 0;
-  for (let i = 0; i < 3; i++) if (guess.slots[i] !== null && guess.slots[i] === chain[i]) k++;
-  return k;
+  const g = guess.slots;
+  if (g.every(x => x !== null)) {
+    if (g.every((x, i) => x === chain[i]) || g.every((x, i) => x === chain[2 - i])) return 3;
+  }
+  const same = (x, y, p, q) => (x === p && y === q) || (x === q && y === p);
+  for (let i = 0; i < 2; i++) {
+    const x = g[i], y = g[i + 1];
+    if (x === null || y === null) continue;
+    if (same(x, y, chain[0], chain[1]) || same(x, y, chain[1], chain[2])) return 2;
+  }
+  return 0;
 }
 function pointsFor(k, star) {
   const base = SCORE_BY_SLOTS[k] || 0;
@@ -338,7 +349,7 @@ function scoreboard(room) {
     byPlayer[p.id] = { rounds: p.roundPoints.slice(), total };
     team += total;
   });
-  const perfect = n * (n - 1) * ROUNDS * SCORE_BY_SLOTS[3] * 1.25; // everyone nails everyone, plus 25% for stars
+  const perfect = Math.round(n * (n - 1) * ROUNDS * SCORE_BY_SLOTS[3] * 1.25 * PERFECT_FACTOR); // everyone nails everyone, plus 25% for stars, scaled down
   const pct = perfect > 0 ? Math.max(0, Math.floor((team / perfect) * 100)) : 0;
   return { byPlayer, team, perfect, pct, rating: rate(pct) };
 }
