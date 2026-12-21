@@ -30,3 +30,7 @@ Render's free tier puts the server to sleep after a while without visitors. The 
 ## Tuning
 
 All numbers are constants at the top of `server.js`: `ROUND_SECONDS`, `WORD_COUNT`, `SCORE_BY_SLOTS`, `STAR_MULTIPLIER`, `STAR_MISS_PENALTY`, `PERFECT_FACTOR`, `MIN_WORDS`. Word lists live in `words.js` (each list needs at least 48 words).
+
+## "See how to play" pictures
+
+Put the tutorial pictures in `public/howto/` (1.png, 2.png, 3.png, 4.png; jpg, jpeg, webp and gif also work, any number of pictures). When the folder has pictures, a "See how to play" button appears on the start screen and in the lobby. It opens the pictures full screen, one at a time, with Back/Next buttons (or swipe). With no pictures the button is hidden. Commit the pictures to GitHub like any other file and Render redeploys with them.

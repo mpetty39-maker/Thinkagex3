@@ -29,6 +29,11 @@ const MIME = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.txt': 'text/plain; charset=utf-8',
   '.ico': 'image/x-icon',
   '.json': 'application/json'
 };
@@ -648,6 +653,18 @@ const server = http.createServer((req, res) => {
   if (urlPath === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     return res.end('ok');
+  }
+  if (urlPath === '/howto.json') {
+    // The "See how to play" pictures: every image in public/howto, in natural order (2 before 10).
+    let list = [];
+    try {
+      list = fs.readdirSync(path.join(PUBLIC_DIR, 'howto'))
+        .filter(f => /\.(png|jpe?g|webp|gif)$/i.test(f))
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+        .map(f => 'howto/' + encodeURIComponent(f));
+    } catch (e) {}
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
+    return res.end(JSON.stringify(list));
   }
   if (urlPath === '/') urlPath = '/index.html';
   const file = path.normalize(path.join(PUBLIC_DIR, urlPath));

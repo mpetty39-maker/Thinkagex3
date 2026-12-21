@@ -205,6 +205,66 @@
       '</div><div class="bar"><i class="js-bar"></i></div></header>';
   }
 
+  /* ---------- "See how to play" pictures ---------- */
+  var howto = { imgs: [], i: 0, el: null };
+  function howtoButton() {
+    return howto.imgs.length ? '<button class="btn" data-act="howto">See how to play</button>' : '';
+  }
+  function howtoShow() {
+    if (!howto.imgs.length) return;
+    var el = howto.el;
+    if (!el) {
+      el = howto.el = document.createElement('div');
+      el.id = 'howto';
+      el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-label', 'How to play');
+      el.innerHTML = '<div class="hw-top"><span class="hw-count"></span><button class="btn hw-close" type="button">Close</button></div>' +
+        '<div class="hw-stage"><img class="hw-img" alt=""></div>' +
+        '<div class="hw-nav"><button class="btn hw-prev" type="button">Back</button><button class="btn primary hw-next" type="button">Next</button></div>';
+      document.body.appendChild(el);
+      el.querySelector('.hw-close').addEventListener('click', howtoHide);
+      el.querySelector('.hw-prev').addEventListener('click', function () { howtoGo(-1); });
+      el.querySelector('.hw-next').addEventListener('click', function () { howtoGo(1); });
+      var x0 = null;
+      var stage = el.querySelector('.hw-stage');
+      stage.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; }, { passive: true });
+      stage.addEventListener('touchend', function (e) {
+        if (x0 === null) return;
+        var dx = e.changedTouches[0].clientX - x0; x0 = null;
+        if (Math.abs(dx) > 50) howtoGo(dx < 0 ? 1 : -1);
+      }, { passive: true });
+      document.addEventListener('keydown', function (e) {
+        if (!howto.el || howto.el.hidden) return;
+        if (e.key === 'ArrowRight') howtoGo(1);
+        else if (e.key === 'ArrowLeft') howtoGo(-1);
+        else if (e.key === 'Escape') howtoHide();
+      });
+    }
+    howto.i = 0;
+    el.hidden = false;
+    howtoDraw();
+  }
+  function howtoHide() { if (howto.el) howto.el.hidden = true; }
+  function howtoGo(d) {
+    var n = howto.i + d;
+    if (n < 0 || n >= howto.imgs.length) return;
+    howto.i = n; howtoDraw();
+  }
+  function howtoDraw() {
+    var el = howto.el, last = howto.imgs.length - 1;
+    el.querySelector('.hw-img').src = howto.imgs[howto.i];
+    el.querySelector('.hw-img').alt = 'How to play, picture ' + (howto.i + 1) + ' of ' + howto.imgs.length;
+    el.querySelector('.hw-count').textContent = (howto.i + 1) + ' of ' + howto.imgs.length;
+    el.querySelector('.hw-prev').disabled = howto.i === 0;
+    var nx = el.querySelector('.hw-next');
+    nx.textContent = howto.i === last ? 'Done' : 'Next';
+    nx.onclick = howto.i === last ? howtoHide : null;
+    if (howto.i < last) { var pre = new Image(); pre.src = howto.imgs[howto.i + 1]; }
+  }
+  fetch('/howto.json').then(function (r) { return r.json(); }).then(function (list) {
+    if (Array.isArray(list) && list.length) { howto.imgs = list; render(); }
+  }).catch(function () {});
+
   function screenRejoin() {
     return '<main class="screen"><h1 class="brand">Thinkage<span class="sub">Triplified</span></h1><p class="muted">Rejoining your game…</p></main>';
   }
@@ -218,6 +278,7 @@
       '<div class="divider">or join a friend’s game</div>' +
       '<div class="field"><label for="code">Game code</label><input id="code" class="input code" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABCD" value="' + esc(ui.code) + '"></div>' +
       '<button class="btn" data-act="join">Join game</button>' +
+      howtoButton() +
       '</main>';
   }
 
@@ -247,6 +308,7 @@
       '<p><b>Link.</b> You get a secret word. Build a chain of three words with your word in the middle: pick a word for each end, then type a link word between each neighbouring pair. Example: Bread \u2192 <i>toast</i> \u2192 Sun (yours) \u2192 <i>shine</i> \u2192 Moon.</p>' +
       '<p><b>Think.</b> You see each other player\u2019s two link words, in order, with three blanks. Fill in the blanks. Partial guesses are fine.</p>' +
       '<p><b>Scoring.</b> Put two words side by side that are linked in the chain (either order) +' + S.scoring.two + '. The whole chain, forwards or backwards, +' + S.scoring.full + '. A star multiplies a scoring guess by ' + S.scoring.starMultiplier + ' and costs ' + S.scoring.starPenalty + ' if it scores nothing. Your team score is rated at the end of round 3.</p></div></details>' +
+      howtoButton() +
       (host ? '<button class="btn primary big" data-act="start"' + (n < S.minPlayers ? ' disabled' : '') + '>' + (n < S.minPlayers ? 'Need at least 3 players' : 'Start game') + '</button>'
             : '<p class="muted center">Waiting for the host to start…</p>') +
       '<button class="link" data-act="leave">Leave game</button>' +
@@ -569,6 +631,7 @@
 
   function act(a, d) {
     switch (a) {
+      case 'howto': return howtoShow();
       case 'create':
         ui.name = ui.name.trim();
         if (!ui.name) return toast('Enter your name first.');
